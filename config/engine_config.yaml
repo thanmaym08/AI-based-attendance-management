@@ -5,9 +5,14 @@ recognition:
   # Face detection
   detection:
     model: "yunet"                    # Options: yunet, retinaface
-    confidence_threshold: 0.8         # Minimum face detection confidence
+    confidence_threshold: 0.75        # Slightly lower to catch small back-row faces (35x35px)
     nms_threshold: 0.3                # Non-max suppression
-    input_size: [320, 320]            # Detection input resolution
+    preserve_original_resolution: true # NEVER downscale 12MP camera pixels before detection
+    tiling:
+      enabled: true                   # Overlapping tile pass on native 1:1 pixels for back-row faces
+      grid: [2, 2]                    # 2x2 overlapping tiles + 1 full-frame pass
+      overlap_ratio: 0.20             # 20% overlap prevents slicing faces on tile borders
+      min_face_px: 24                 # Minimum detectable face size in original pixels
 
   # Face embedding
   embedding:
@@ -39,14 +44,17 @@ recognition:
 
 # Preprocessing
 preprocessing:
+  preserve_exif_orientation: true     # Auto-rotate phone photos losslessly using EXIF tag
   clahe:
     enabled: true
     clip_limit: 2.0
     tile_grid_size: [8, 8]
   resize:
-    max_dimension: 1920               # Downscale photos larger than this
+    enabled: false                    # Disabled: keep camera original pixels (12MP = 4000x3000)
+    max_dimension: null               # Only set if >8000px (e.g. 50MP+ raw) causes OOM
+  face_crop_interpolation: "lanczos4" # High-quality upscale for small 35x35px crops -> 112x112px
   denoise:
-    enabled: false                    # Enable if classroom photos are noisy
+    enabled: false                    # Enable only if low-light sensor noise hurts accuracy
 
 # Enrolment quality checks
 enrolment:
@@ -72,4 +80,4 @@ server:
   port: 8000
   workers: 1                          # 1 worker for ML (model loaded per worker)
   cors_origins: ["*"]                 # Restrict in production
-  max_upload_size_mb: 20
+  max_upload_size_mb: 50              # Supports 3x original-resolution 12MP photos (JPEG Q95)
