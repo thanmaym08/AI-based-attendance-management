@@ -42,6 +42,7 @@ v1.0-final-submission      → Week 12
 | D6 | 18 Nov | Matching | FAISS IndexFlatIP | Exact match, small gallery | ✅ |
 | D11 | 18 Nov | Cross-Section Fraud | Two-tier FAISS matching | Detects Section A student in Section B | ✅ |
 | D12 | 1 Dec | Image Clarity | Original 12MP pixels + 2x2 tiling | Prevents 35x35 back-row faces shrinking | ✅ |
+| D13 | 1 Dec | Hierarchy, Combined & Logs | Contineo sync + Combined mode + JSON/CSV logs (no photos) | Avoids double-entry, supports Placement, DPDP safe | ✅ |
 
 ---
 
