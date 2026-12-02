@@ -23,9 +23,11 @@ recognition:
   # Matching
   matching:
     similarity_metric: "cosine"       # Options: cosine, euclidean
-    roster_match_threshold: 0.45      # Tier 1: match against class roster
-    global_match_threshold: 0.40      # Tier 2: match against all students (slightly looser)
-    low_confidence_threshold: 0.55    # Below this = flagged for review
+    roster_match_threshold: 0.45      # Fixed threshold: above = Present, below = Absent
+    duplicate_check_threshold: 0.55   # Reject new student enrolment if face matches existing student
+    self_consistency_threshold: 0.50  # All 10 enrolment photos must match each other above this
+    global_match_threshold: 0.40      # Tier 2: optional cross-section intruder check
+    low_confidence_threshold: 0.55    # UI indicator for borderline match %
     faiss_index_type: "IndexFlatIP"   # Exact cosine similarity
 
   # Multi-photo merge
@@ -56,14 +58,22 @@ preprocessing:
   denoise:
     enabled: false                    # Enable only if low-light sensor noise hurts accuracy
 
-# Enrolment quality checks
+# Enrolment quality & validation rules (Updated Dec 2 Contineo spec)
 enrolment:
+  required_photos: 10                 # Exactly 10 valid photos required before submit
+  live_capture_only: true             # Gallery uploads strictly disabled in WP1
+  liveness_check: true                # Basic liveness check during live capture
+  exact_one_face: true                # Reject 0 faces or >=2 faces
   min_face_size: 112                  # Minimum face crop size in pixels
-  max_selfies: 3                      # Number of selfies per student
-  require_frontal: true               # At least one frontal face
-  eye_visibility_check: true          # Reject if eyes not visible
+  centered_face_check: true           # Face must be roughly centered
+  brightness_range: [50, 210]         # Mean pixel brightness bounds
   blur_detection: true                # Reject blurry selfies
   blur_threshold: 100.0               # Laplacian variance threshold
+  no_glasses_check: true              # Reject photos with glasses
+  no_mask_check: true                 # Reject masked/covered faces
+  plain_background_check: true        # Reject cluttered backgrounds
+  self_consistency_check: true        # All 10 photos must match the same person
+  duplicate_face_check: true          # Reject if face matches an already registered student
 
 # Privacy & DPDP Act
 privacy:
