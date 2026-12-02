@@ -29,6 +29,12 @@ Commands for reviewing teammate contributions and keeping the codebase aligned:
 # Fetch latest remote branches and audit all new collaborator commits
 python scripts/audit_collaborator_commits.py --fetch
 
+# Compare today's scheduled tasks per role vs actual GitHub commits
+python scripts/daily_progress_tracker.py --fetch
+
+# Regenerate shareable Team Instructions & Daily Plan PDF
+python scripts/generate_team_pdf.py
+
 # Audit last 5 commits locally without fetching
 python scripts/audit_collaborator_commits.py --max-commits 5
 

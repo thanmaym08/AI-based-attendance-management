@@ -1,0 +1,174 @@
+# Automated Daily & Milestone Schedule (Dec 3, 2026 -> Feb 16, 2027)
+# Used by scripts/daily_progress_tracker.py and scripts/generate_team_pdf.py
+
+project:
+  name: "Contineo AI Classroom Attendance"
+  repo: "https://github.com/thanmaym08/AI-based-attendance-management"
+  start_date: "2026-12-03"
+
+roles:
+  team_lead:
+    title: "Team Leader"
+    wp: "Management & Gates"
+    branch: "feature/docs-planning"
+    folder: "docs/"
+  mobile:
+    title: "Mobile App Developer"
+    wp: "WP1 (Student) + WP2 (Faculty)"
+    branch: "feature/wp1-student-app"
+    folder: "mobile/"
+  ml:
+    title: "ML / CV Engineer (You)"
+    wp: "WP3 (Recognition Engine)"
+    branch: "feature/wp3-recognition-engine"
+    folder: "recognition-engine/"
+  backend:
+    title: "Backend & Integration Dev"
+    wp: "WP4 (Shared DB & API)"
+    branch: "feature/wp4-integration"
+    folder: "integration/"
+  qa:
+    title: "Full-Stack / QA Engineer"
+    wp: "WP5 (Admin & Testing)"
+    branch: "feature/wp5-admin-dashboard"
+    folder: "admin-dashboard/"
+
+schedule:
+  # --- PHASE 1: FOUNDATION & GATE 1 (Dec 3 - Dec 12, 2026) ---
+  - date: "2026-12-03"
+    phase: "Week 1 - Setup"
+    tasks:
+      team_lead: "Add all teammates as GitHub collaborators; collect NDA signatures & DPDP consent text."
+      mobile: "Clone repo, create feature/wp1-student-app, scaffold Flutter project in mobile/student_app & faculty_app."
+      ml: "Download YuNet & SFace ONNX models (Apache 2.0); update MODEL_LICENCE_REGISTER.md."
+      backend: "Create feature/wp4-integration; design shared DB schema (Students, FaceVectors, Faculty, Classes, Attendance)."
+      qa: "Create feature/wp5-admin-dashboard; scaffold Admin Dashboard & test plan."
+
+  - date: "2026-12-04"
+    phase: "Week 1 - Auth & Core"
+    tasks:
+      team_lead: "Confirm pilot class sizes (15-90) & collect 2-3 sample classroom photos."
+      mobile: "WP1: Build Student Email+Password Login & Registration form (Name, USN, Email)."
+      ml: "Build recognition-engine/preprocessing/photo_validator.py (1-face, brightness, blur, size/center)."
+      backend: "Spin up Percona MySQL / SQLite dev DB + /auth/student & /auth/faculty endpoints."
+      qa: "Build Faculty account creation & verification UI in admin-dashboard/."
+
+  - date: "2026-12-05"
+    phase: "Week 1 - Validation & Classes"
+    tasks:
+      team_lead: "Check GitHub PRs; verify every teammate pushed at least 1 commit."
+      mobile: "WP1: Build live-camera-only 10-photo capture loop (disable gallery, retake only failed shot)."
+      ml: "Add no-glasses, no-mask, plain-background checks + liveness hooks to photo_validator.py."
+      backend: "Build Faculty Class List & Create Class endpoints + Student-to-Class linking."
+      qa: "Build Student Enrolment Status view & DPDP Right-to-Erase button in Admin Dashboard."
+
+  - date: "2026-12-06"
+    phase: "Week 1 - Detector & Embeddings"
+    tasks:
+      team_lead: "Review Week 1 progress against TIMELINE.md."
+      mobile: "WP1: Connect 10-photo capture to POST /validate-photo & POST /enrol; show submitted data screen."
+      ml: "Build core/detector.py (YuNet single-face + 2x2 overlapping tiles for 12MP) & core/recognizer.py (SFace)."
+      backend: "Build /enrol DB persistence (store face vectors ONLY, delete raw 10 photos) & duplicate USN/email check."
+      qa: "Write pytest cases for WP1 validation rules (blur, glasses, 2 faces, duplicate USN)."
+
+  - date: "2026-12-07"
+    phase: "Week 1 - Matching & Duplicate Check"
+    tasks:
+      team_lead: "Prepare Gate 1 Architecture Deck outline."
+      mobile: "WP2: Build Faculty Login + Class List + Create/Open Class screen."
+      ml: "Build core/matcher.py (FAISS IndexFlatIP): 10-photo self-consistency + duplicate face check + class-only match."
+      backend: "Connect /enrol & /recognize to FAISS vectors; build /attendance/save (confirm-before-save)."
+      qa: "Test end-to-end WP1 registration with 5 teammates' live selfies."
+
+  - date: "2026-12-08"
+    phase: "Week 2 - WP2 Capture & Merge"
+    tasks:
+      team_lead: "Verify DPDP compliance across all branches (0 raw photos in repo)."
+      mobile: "WP2: Build multi-photo capture using ResolutionPreset.max + JPEG Q95 + NO resize (D12)."
+      ml: "Implement multi-photo result merging (seen in any photo = Present) & match % output."
+      backend: "Implement DPDP-safe daily logs (Stream/Year/Date/Period JSON/CSV, zero images)."
+      qa: "Test WP2 class photo upload on sample classroom photos."
+
+  - date: "2026-12-09"
+    phase: "Week 2 - Review UI & Integration"
+    tasks:
+      team_lead: "Dry-run full demo flow (WP1 -> WP2 -> WP3 -> DB)."
+      mobile: "WP2: Build Present (USN + match %) & Absent (USN) screen + Re-upload & Confirm Save buttons."
+      ml: "Benchmark YuNet+SFace on teammate group photos; tune fixed threshold."
+      backend: "Add idempotent session_id & retry logic for attendance save."
+      qa: "Log baseline accuracy & latency metrics (<60s photo-to-result check)."
+
+  - date: "2026-12-10"
+    phase: "Week 2 - Bug Bash"
+    tasks:
+      team_lead: "Review all open PRs and merge stable code into develop."
+      mobile: "Fix UI/camera bugs on Android devices; verify <2 min enrolment target."
+      ml: "Optimize inference speed (<15s for 3x 12MP photos) & Dockerize recognition-engine."
+      backend: "End-to-end API testing with Mobile + ML + Admin."
+      qa: "Run full pytest suite and record Gate 1 test report."
+
+  - date: "2026-12-11"
+    phase: "Week 2 - Gate 1 Prep"
+    tasks:
+      team_lead: "Finalize Gate 1 Architecture Sign-off slides & demo script."
+      mobile: "Build clean Android APK for WP1 & WP2."
+      ml: "Prepare Model & Licence Register + architecture justification."
+      backend: "Verify Docker Compose spins up DB + API cleanly."
+      qa: "Verify all Gate 1 checklist items."
+
+  - date: "2026-12-12"
+    phase: "GATE 1 - Architecture Sign-off"
+    tasks:
+      team_lead: "Present Gate 1 review to Contineo mentor; tag v0.1-gate1-architecture."
+      mobile: "Demo WP1 & WP2 APKs live."
+      ml: "Demo YuNet + SFace + FAISS PoC & explain D12/D14."
+      backend: "Demo shared DB schema & DPDP photo deletion."
+      qa: "Present Admin Dashboard & test results."
+
+  # --- PHASE 2: CORE BUILD & GATE 2 (Dec 13, 2026 - Jan 5, 2027) ---
+  - date: "2026-12-20"
+    phase: "Week 3-4 - Scale & Edge Cases"
+    tasks:
+      team_lead: "Coordinate consented student dataset from Contineo."
+      mobile: "Add Combined/Placement class selector & low-network upload retry."
+      ml: "Tune CLAHE + 2x2 tiling on 40-90 student photos (target >=88%)."
+      backend: "Build ContineoAdapter stub ready for Sandbox API."
+      qa: "Benchmark accuracy across lighting & seating rows."
+
+  - date: "2027-01-05"
+    phase: "GATE 2 - Hidden Test Set (>=90%)"
+    tasks:
+      team_lead: "Submit engine for Contineo hidden test set; tag v0.2-gate2-90pct."
+      mobile: "Freeze WP1/WP2 feature set for pilot prep."
+      ml: "Achieve >=90% recognition accuracy on hidden test set."
+      backend: "Verify zero data leaks & full audit logging."
+      qa: "Publish Gate 2 accuracy & false-mark report."
+
+  # --- PHASE 3: POLISH & GATE 3 (Jan 6 - Jan 19, 2027) ---
+  - date: "2027-01-19"
+    phase: "GATE 3 - Production Accuracy (>=95%, <1% FP)"
+    tasks:
+      team_lead: "Coordinate pilot rotation schedule; tag v0.3-gate3-95pct."
+      mobile: "Final Android APK release for pilot faculty & students."
+      ml: "Achieve >=95% accuracy, <1% false marks, <60s processing."
+      backend: "Connect live Contineo Sandbox/Pilot connector."
+      qa: "Full integration sign-off for pilot."
+
+  # --- PHASE 4: PILOT & JURY (Jan 20 - Feb 16, 2027) ---
+  - date: "2027-02-09"
+    phase: "Weeks 9-11 - Pilot & Final Test"
+    tasks:
+      team_lead: "Compile final pitch & demo."
+      mobile: "Support live pilot fixes."
+      ml: "Deliver Pilot Accuracy Report (by class size & lighting)."
+      backend: "Deliver Deployment Guide & Contineo connector logs."
+      qa: "Finalize Privacy & Security Note."
+
+  - date: "2027-02-16"
+    phase: "Week 12 - JURY DEMO & VIVA"
+    tasks:
+      team_lead: "Lead final pitch & viva-voce; tag v1.0-final-submission."
+      mobile: "Run live phone demo."
+      ml: "Defend YuNet + SFace + FAISS + D11/D12 stack in viva."
+      backend: "Demonstrate live Contineo sync & DPDP compliance."
+      qa: "Present pilot metrics & Admin dashboard."
