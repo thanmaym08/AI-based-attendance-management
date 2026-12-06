@@ -61,9 +61,10 @@ def test_self_consistency_check():
     assert worst_idx == 9
 
 
-def test_faiss_matcher_roster_merge_and_intruder():
+def test_faiss_matcher_roster_merge_and_intruder(tmp_path):
     cfg = load_config()
-    matcher = FaceMatcher(cfg)
+    store_file = str(tmp_path / "student_vectors.npz")
+    matcher = FaceMatcher(cfg, storage_path=store_file)
 
     v1 = _unit_vec(10)
     v2 = _unit_vec(20)
@@ -72,6 +73,12 @@ def test_faiss_matcher_roster_merge_and_intruder():
     matcher.upsert_student("1BM24MC001", v1, section="MCA-A", name="Anil")
     matcher.upsert_student("1BM24MC002", v2, section="MCA-A", name="Priya")
     matcher.upsert_student("1BM24MC099", v_intruder, section="MCA-B", name="Rahul")
+
+    # Persistence check: reload a fresh FaceMatcher from the saved .npz file
+    reloaded = FaceMatcher(cfg, storage_path=store_file)
+    is_dup_reloaded, dup_id_reloaded, _ = reloaded.check_duplicate(v1)
+    assert is_dup_reloaded is True
+    assert dup_id_reloaded == "1BM24MC001"
 
     # Duplicate check
     is_dup, dup_id, _ = matcher.check_duplicate(v1)
@@ -118,3 +125,13 @@ def test_fastapi_endpoints():
         r_val = client.post("/validate-photo", files={"photo": ("test.jpg", buf.tobytes(), "image/jpeg")})
         assert r_val.status_code == 200
         assert r_val.json()["valid"] is False
+
+        r_live = client.post(
+            "/validate-liveness-pair",
+            files={
+                "frame1": ("f1.jpg", buf.tobytes(), "image/jpeg"),
+                "frame2": ("f2.jpg", buf.tobytes(), "image/jpeg"),
+            },
+        )
+        assert r_live.status_code == 200
+        assert r_live.json()["live"] is False

@@ -8,15 +8,21 @@ Implements:
   - DPDP Right-to-Erase vector removal
 """
 
+import json
+import os
 from typing import Any, Dict, List, Optional, Tuple
 import faiss
 import numpy as np
+
+from core.config import REPO_ROOT
+
+DEFAULT_STORE_PATH = os.path.join(REPO_ROOT, "data", "embeddings", "student_vectors.npz")
 
 
 class FaceMatcher:
     """FAISS IndexFlatIP matcher for 128-d L2-normalized SFace embeddings."""
 
-    def __init__(self, cfg: Dict[str, Any]):
+    def __init__(self, cfg: Dict[str, Any], storage_path: Optional[str] = DEFAULT_STORE_PATH):
         match_cfg = cfg.get("recognition", {}).get("matching", {})
         fraud_cfg = cfg.get("recognition", {}).get("fraud_detection", {})
 
@@ -27,11 +33,44 @@ class FaceMatcher:
 
         self.fraud_enabled = bool(fraud_cfg.get("enabled", True))
         self.global_thresh = float(fraud_cfg.get("intruder_alert_threshold", 0.40))
+        self.storage_path = storage_path
 
         # In-memory student vector store: student_id -> {"embedding": np.ndarray, "section": str, "name": str}
         self._store: Dict[str, Dict[str, Any]] = {}
         self._global_index: Optional[faiss.IndexFlatIP] = None
         self._global_ids: List[str] = []
+        self._load_store()
+
+    def _load_store(self) -> None:
+        """Load persisted student embeddings from disk if present."""
+        if not self.storage_path or not os.path.exists(self.storage_path):
+            return
+        with np.load(self.storage_path, allow_pickle=False) as data:
+            ids = json.loads(str(data["meta_json"]))
+            vecs = data["embeddings"]
+            for idx, meta in enumerate(ids):
+                self._store[meta["student_id"]] = {
+                    "embedding": vecs[idx].astype(np.float32),
+                    "section": meta.get("section", ""),
+                    "name": meta.get("name", ""),
+                }
+        self._rebuild_global_index()
+
+    def _save_store(self) -> None:
+        """Atomically persist student embeddings to disk."""
+        if not self.storage_path:
+            return
+        os.makedirs(os.path.dirname(self.storage_path), exist_ok=True)
+        meta = [
+            {"student_id": sid, "section": info["section"], "name": info["name"]}
+            for sid, info in self._store.items()
+        ]
+        vecs = (
+            np.vstack([info["embedding"] for info in self._store.values()]).astype(np.float32)
+            if self._store
+            else np.empty((0, self.dim), dtype=np.float32)
+        )
+        np.savez(self.storage_path, embeddings=vecs, meta_json=json.dumps(meta))
 
     def upsert_student(self, student_id: str, embedding: np.ndarray, section: str = "", name: str = "") -> None:
         """Add or update a student's L2-normalized 128-d embedding."""
@@ -41,6 +80,7 @@ class FaceMatcher:
             vec /= norm
         self._store[student_id] = {"embedding": vec, "section": section, "name": name}
         self._rebuild_global_index()
+        self._save_store()
 
     def delete_student(self, student_id: str) -> bool:
         """DPDP Right-to-Erase: remove student's face vector."""
@@ -48,6 +88,7 @@ class FaceMatcher:
             return False
         del self._store[student_id]
         self._rebuild_global_index()
+        self._save_store()
         return True
 
     def _rebuild_global_index(self) -> None:

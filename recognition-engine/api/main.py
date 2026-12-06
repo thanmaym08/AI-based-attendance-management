@@ -92,6 +92,21 @@ async def validate_single_photo(photo: UploadFile = File(...)):
     }
 
 
+@app.post("/validate-liveness-pair")
+async def validate_liveness_pair(
+    frame1: UploadFile = File(...),
+    frame2: UploadFile = File(...),
+):
+    """WP1: Verify slight live-camera motion between 2 frames (anti-spoof)."""
+    raw1, raw2 = await frame1.read(), await frame2.read()
+    try:
+        bgr1 = decode_image_with_exif(raw1)
+        bgr2 = decode_image_with_exif(raw2)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ml_state["validator"].check_liveness_pair(bgr1, bgr2)
+
+
 @app.post("/enrol")
 async def enrol_student(
     student_id: str = Form(...),

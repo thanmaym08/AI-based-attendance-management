@@ -38,6 +38,8 @@ models/*.pth
 # Embeddings database files
 data/embeddings/*.index
 data/embeddings/*.npy
+data/embeddings/*.npz
+data/embeddings/*.json
 !data/embeddings/.gitkeep
 
 # Training / test photos (NEVER commit face photos)

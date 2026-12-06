@@ -62,17 +62,25 @@ flowchart LR
 | **ML-01** | `config/engine_config.yaml`, `Dockerfile` | ✅ Done | 100% | Config loader + Docker multi-stage |
 | **ML-02** | `docs/decisions/D11..D14` | ✅ Done | 100% | Reviewed & synced with Dec 2 spec |
 | **ML-03** | `models/face_detection_yunet_2023mar.onnx` & `face_recognition_sface_2021dec.onnx` | ✅ Done | 100% | Apache 2.0 verified, downloaded |
-| **ML-04** | `recognition-engine/preprocessing/image_utils.py` & `photo_validator.py` | ✅ Done (needs real-face tuning) | 90% | `pytest` on synthetic frames |
-| **ML-05** | `recognition-engine/core/detector.py` | ✅ Done (needs classroom photo test) | 90% | YuNet single + `2×2` tiling + NMS |
+| **ML-04** | `recognition-engine/preprocessing/image_utils.py` & `photo_validator.py` | ✅ Done (needs real-face tuning) | 95% | `pytest`: 9-rule check + passive & 2-frame liveness |
+| **ML-05** | `recognition-engine/core/detector.py` | ✅ Done (benchmarked 2.79s/12MP) | 95% | YuNet single + `2×2` tiling + NMS (`~8.4s` for 3 photos) |
 | **ML-06** | `recognition-engine/core/recognizer.py` | ✅ Done | 100% | `pytest`: SFace 128-d + self-consistency |
-| **ML-07** | `recognition-engine/core/matcher.py` & `api/main.py` | ✅ Done (in-memory; needs DB hook) | 90% | `pytest`: FAISS duplicate, merge, D11 intruder |
-| **ML-08** | Live Photo Benchmarks (`15–90` students) & Threshold Tuning | 🔄 Pending data | 10% | Waiting for sample photos |
+| **ML-07** | `recognition-engine/core/matcher.py` & `api/main.py` | ✅ Done (disk `.npz` persistence) | 100% | `pytest`: FAISS duplicate, persistence reload, merge, D11 intruder |
+| **ML-08** | Live Photo Benchmarks (`15–90` students) & Threshold Tuning | 🔄 Pending real photos | 20% | CPU latency benchmarked; waiting for sample classroom photos |
 
 ---
 
-## 3. Remaining 12-Week ML Deliverables (Not Started Yet)
+## 3. Latest Automated Verification & Benchmarks
+- **Pytest:** `pytest recognition-engine/tests/test_wp3_pipeline.py -v` → **4 passed in 5.23s** (6 Dec 2026)
+  - `test_models_load_and_detect_empty` ✅
+  - `test_self_consistency_check` ✅
+  - `test_faiss_matcher_roster_merge_and_intruder` ✅ (includes `.npz` disk persistence reload)
+  - `test_fastapi_endpoints` ✅ (includes `/validate-photo` & `/validate-liveness-pair`)
+- **12MP Latency Benchmark (CPU):** `det.detect_classroom(4000×3000)` → **2.79s per 12MP photo** (**~8.37s for 3 photos**, well under the 15s optimization target & 60s total budget)
+
+## 4. Remaining 12-Week ML Deliverables (Not Started Yet)
 - [ ] **Real-Face Validation Calibration:** Tune glasses, mask, blur, and plain-background thresholds on real selfies so valid students aren't rejected.
-- [ ] **Persistent Vector Storage (with WP4):** Save/load FAISS + embeddings from shared DB so server restarts don't wipe enrolled students.
+- [ ] **WP4 Shared SQL Sync:** Hook persisted `.npz` vector store to WP4's Percona MySQL / shared DB schema.
 - [ ] **Gate 2 (Week 6):** Hidden test set run (`≥ 90%` accuracy).
 - [ ] **Gate 3 (Week 8):** Full integration + Docker verification (`≥ 95%` accuracy, `< 1%` false marks, `< 60s`).
 - [ ] **Weeks 9–12:** Pilot accuracy report (by class size & lighting) + Tech stack justification for Jury Viva.

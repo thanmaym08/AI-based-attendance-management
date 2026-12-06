@@ -105,7 +105,52 @@ class PhotoValidator:
             if not checks["plain_background"]:
                 return ValidationResult(False, "Background is cluttered — stand against a plain wall.", checks, metrics, face)
 
+        # 9. Basic passive liveness / anti-spoof check
+        if self.enrol_cfg.get("liveness_check", True):
+            checks["liveness"] = self._check_passive_liveness(bgr, (fx, fy, fw, fh), metrics)
+            if not checks["liveness"]:
+                return ValidationResult(False, "Liveness check failed — avoid screen glare or printed photos.", checks, metrics, face)
+
         return ValidationResult(True, "Photo passed all checks.", checks, metrics, face)
+
+    def check_liveness_pair(self, bgr1: np.ndarray, bgr2: np.ndarray) -> Dict[str, Any]:
+        """
+        Two-frame live camera liveness check: verifies slight natural head/landmark
+        motion between two consecutive frames (defeats static photo spoofing).
+        """
+        f1 = self.detector.detect_single(bgr1)
+        f2 = self.detector.detect_single(bgr2)
+        if len(f1) != 1 or len(f2) != 1:
+            return {"live": False, "reason": "Exactly one face required in both frames.", "motion_ratio": 0.0}
+
+        lm1 = f1[0][4:14].reshape(5, 2)
+        lm2 = f2[0][4:14].reshape(5, 2)
+        eye_dist = max(10.0, float(np.linalg.norm(lm1[0] - lm1[1])))
+        # Relative landmark shift normalized by inter-ocular distance
+        rel1 = lm1 - lm1[2]  # relative to nose tip
+        rel2 = lm2 - lm2[2]
+        pose_delta = float(np.mean(np.linalg.norm(rel1 - rel2, axis=1)) / eye_dist)
+        box_shift = float(np.linalg.norm(f1[0][:2] - f2[0][:2]) / eye_dist)
+        motion = round(max(pose_delta, box_shift), 4)
+        is_live = 0.015 <= motion <= 0.80
+        reason = "Liveness verified." if is_live else "Hold live camera and move slightly (blink or turn head)."
+        return {"live": is_live, "reason": reason, "motion_ratio": motion}
+
+    @staticmethod
+    def _check_passive_liveness(bgr: np.ndarray, face_box: tuple, metrics: Dict[str, Any]) -> bool:
+        """Basic single-frame anti-spoof: reject heavy screen glare and flat printed textures."""
+        fx, fy, fw, fh = face_box
+        roi = bgr[fy : fy + fh, fx : fx + fw]
+        if roi.size == 0:
+            return False
+
+        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+        glare_ratio = float(np.mean(hsv[:, :, 2] >= 252))
+        ycrcb = cv2.cvtColor(roi, cv2.COLOR_BGR2YCrCb)
+        cr_std = float(np.std(ycrcb[:, :, 1]))
+        metrics["glare_ratio"] = round(glare_ratio, 3)
+        metrics["skin_cr_std"] = round(cr_std, 2)
+        return (glare_ratio < 0.15) and (cr_std >= 2.0)
 
     @staticmethod
     def _check_no_glasses(bgr: np.ndarray, face: np.ndarray, metrics: Dict[str, Any]) -> bool:
