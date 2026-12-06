@@ -1,59 +1,61 @@
 """
 Contineo AI Attendance — Recognition Engine API
 ================================================
-FastAPI application for face detection, recognition, and attendance marking.
-
-Endpoints:
-  POST /enrol          — Enrol student with selfies, generate embeddings
-  POST /recognize      — Recognize faces in class photo, two-tier matching
-  POST /submit         — Submit confirmed attendance to Contineo
-  GET  /health         — Liveness check
-  GET  /ready          — Readiness check (models loaded?)
-  GET  /roster/{class} — Get class roster for debugging
+FastAPI application for WP1 photo validation, student enrolment,
+WP2 classroom recognition, and DPDP Right-to-Erase.
 """
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 import logging
+import time
+from typing import List
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+import numpy as np
+
+from core.config import get_model_path, load_config
+from core.detector import YuNetDetector
+from core.matcher import FaceMatcher
+from core.recognizer import SFaceRecognizer
+from preprocessing.image_utils import apply_clahe, decode_image_with_exif
+from preprocessing.photo_validator import PhotoValidator
 
 logger = logging.getLogger("recognition-engine")
+ml_state = {}
 
-# Global model storage — loaded once at startup
-ml_models = {}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load ML models on startup, clean up on shutdown."""
-    logger.info("Loading face detection model (YuNet)...")
-    # TODO: Load YuNet detector
-    # ml_models["detector"] = cv2.FaceDetectorYN.create(...)
+    """Load config, YuNet, SFace, and FAISS matcher once on startup."""
+    cfg = load_config()
+    yunet_path = get_model_path("face_detection_yunet_2023mar.onnx")
+    sface_path = get_model_path("face_recognition_sface_2021dec.onnx")
 
-    logger.info("Loading face recognition model (SFace)...")
-    # TODO: Load SFace recognizer
-    # ml_models["recognizer"] = cv2.FaceRecognizerSF.create(...)
+    detector = YuNetDetector(yunet_path, cfg)
+    recognizer = SFaceRecognizer(sface_path)
+    validator = PhotoValidator(detector, cfg)
+    matcher = FaceMatcher(cfg)
 
-    logger.info("Loading FAISS indices...")
-    # TODO: Load roster + global FAISS indices
-    # ml_models["roster_indices"] = load_roster_indices()
-    # ml_models["global_index"] = load_global_index()
-
-    logger.info("All models loaded. Ready to serve.")
+    ml_state["cfg"] = cfg
+    ml_state["detector"] = detector
+    ml_state["recognizer"] = recognizer
+    ml_state["validator"] = validator
+    ml_state["matcher"] = matcher
+    logger.info("YuNet, SFace, PhotoValidator, and FAISS Matcher loaded.")
     yield
-    logger.info("Shutting down. Cleaning up models...")
-    ml_models.clear()
+    ml_state.clear()
 
 
 app = FastAPI(
     title="Contineo AI Attendance — Recognition Engine",
-    description="Face detection, recognition, and cross-section fraud detection",
-    version="0.1.0",
+    description="WP3: Photo Validation, YuNet Tiled Detection, SFace Embeddings & FAISS Matching",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Restrict in production
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -62,80 +64,149 @@ app.add_middleware(
 
 @app.get("/health")
 async def health_check():
-    """Liveness probe — is the server running?"""
     return {"status": "alive"}
 
 
 @app.get("/ready")
 async def readiness_check():
-    """Readiness probe — are models loaded and ready?"""
-    if not ml_models:
+    if "matcher" not in ml_state:
         raise HTTPException(status_code=503, detail="Models not loaded yet")
-    return {"status": "ready", "models_loaded": list(ml_models.keys())}
+    return {"status": "ready", "models_loaded": ["yunet", "sface", "faiss"]}
+
+
+@app.post("/validate-photo")
+async def validate_single_photo(photo: UploadFile = File(...)):
+    """WP1: Fast (<300ms) 9-rule live selfie validator."""
+    raw = await photo.read()
+    try:
+        bgr = decode_image_with_exif(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    res = ml_state["validator"].validate(bgr)
+    return {
+        "valid": res.valid,
+        "reason": res.reason,
+        "checks": res.checks,
+        "metrics": res.metrics,
+    }
 
 
 @app.post("/enrol")
 async def enrol_student(
-    student_id: str,
-    selfies: list[UploadFile] = File(...),
+    student_id: str = Form(...),
+    name: str = Form(""),
+    section: str = Form(""),
+    photos: List[UploadFile] = File(...),
 ):
     """
-    Enrol a student: accept 2-3 selfies, generate embeddings, store securely.
-    Selfie images are deleted after embedding extraction (DPDP compliance).
+    WP1: Validate all N selfies (default 10), verify self-consistency
+    across all photos, check for duplicate face in DB, store vector ONLY,
+    and discard raw image bytes immediately (DPDP Act).
     """
-    # TODO: Implement enrolment pipeline
-    # 1. Validate selfie quality (face size, blur, eyes visible)
-    # 2. Detect face in each selfie (YuNet)
-    # 3. Align and crop face
-    # 4. Extract embedding (SFace)
-    # 5. Average embeddings across selfies
-    # 6. Store embedding in DB (encrypted)
-    # 7. Delete raw selfie images
-    # 8. Add to FAISS indices (roster + global)
-    return {"status": "not_implemented_yet"}
+    cfg = ml_state["cfg"]
+    required = int(cfg.get("enrolment", {}).get("required_photos", 10))
+    if len(photos) != required:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Exactly {required} valid live photos are required (received {len(photos)}).",
+        )
+
+    embeddings = []
+    for idx, upload in enumerate(photos, start=1):
+        raw = await upload.read()
+        bgr = decode_image_with_exif(raw)
+        val = ml_state["validator"].validate(bgr)
+        if not val.valid or val.face_row is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Photo #{idx} failed validation: {val.reason}",
+            )
+        emb = ml_state["recognizer"].extract_embedding(bgr, val.face_row)
+        embeddings.append(emb)
+        del raw, bgr  # Discard raw photo immediately (DPDP)
+
+    emb_mat = np.vstack(embeddings)
+    sc_thresh = float(cfg.get("recognition", {}).get("matching", {}).get("self_consistency_threshold", 0.50))
+    if cfg.get("enrolment", {}).get("self_consistency_check", True):
+        ok, min_sim, worst_idx = ml_state["recognizer"].check_self_consistency(emb_mat, sc_thresh)
+        if not ok:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Photo #{worst_idx + 1} does not match the other selfies (similarity={min_sim}).",
+            )
+
+    centroid = ml_state["recognizer"].average_embeddings(emb_mat)
+    if cfg.get("enrolment", {}).get("duplicate_face_check", True):
+        is_dup, dup_id, dup_sim = ml_state["matcher"].check_duplicate(centroid)
+        if is_dup:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Face already registered under student_id={dup_id} (similarity={dup_sim}).",
+            )
+
+    ml_state["matcher"].upsert_student(student_id, centroid, section=section, name=name)
+    return {
+        "status": "enrolled",
+        "student_id": student_id,
+        "photos_processed": len(photos),
+        "embedding_dim": int(centroid.shape[0]),
+    }
 
 
 @app.post("/recognize")
-async def recognize_faces(
-    faculty_id: str,
-    photos: list[UploadFile] = File(...),
+async def recognize_classroom(
+    roster_student_ids: str = Form(..., description="Comma-separated student USNs in opened class"),
+    photos: List[UploadFile] = File(...),
 ):
     """
-    Recognize faces in 2-3 class photos. Two-tier matching:
-    - Tier 1: Match against class roster → present students
-    - Tier 2: Match unknowns against all students → intruder detection
-
-    Returns present, absent, intruders, and unknown faces.
+    WP2: Detect faces in 1+ original-resolution classroom photos (D12),
+    match only against opened class roster (with optional D11 intruder alert),
+    merge across photos, and return Present (USN + match %) & Absent (USN).
     """
-    # TODO: Implement two-tier recognition pipeline
-    # 1. Resolve class roster from faculty_id + current time (via Contineo)
-    # 2. For each photo:
-    #    a. Preprocess (CLAHE, resize)
-    #    b. Detect all faces (YuNet)
-    #    c. Align and crop each face
-    #    d. Extract embedding (SFace)
-    # 3. Merge faces across photos (dedup by similarity)
-    # 4. TIER 1: Match against class roster FAISS index
-    # 5. TIER 2: Match unmatched faces against global FAISS index
-    # 6. Categorize: present / absent / intruder / unknown
-    # 7. Return results with confidence scores
-    return {"status": "not_implemented_yet"}
+    t0 = time.perf_counter()
+    roster = [s.strip() for s in roster_student_ids.split(",") if s.strip()]
+    if not roster:
+        raise HTTPException(status_code=400, detail="roster_student_ids cannot be empty.")
+
+    cfg = ml_state["cfg"]
+    clahe_cfg = cfg.get("preprocessing", {}).get("clahe", {})
+    use_clahe = bool(clahe_cfg.get("enabled", True))
+    clip = float(clahe_cfg.get("clip_limit", 2.0))
+    grid = tuple(clahe_cfg.get("tile_grid_size", [8, 8]))
+
+    photo_embeddings: List[List[np.ndarray]] = []
+    total_faces = 0
+
+    for upload in photos:
+        raw = await upload.read()
+        bgr = decode_image_with_exif(raw)
+        det_input = apply_clahe(bgr, clip, grid) if use_clahe else bgr
+        faces = ml_state["detector"].detect_classroom(det_input)
+
+        embs = []
+        for face in faces:
+            embs.append(ml_state["recognizer"].extract_embedding(bgr, face))
+        photo_embeddings.append(embs)
+        total_faces += len(embs)
+        del raw, bgr, det_input
+
+    result = ml_state["matcher"].match_classroom(photo_embeddings, roster)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+
+    return {
+        "total_faces_detected": total_faces,
+        "present_count": len(result["present"]),
+        "absent_count": len(result["absent"]),
+        "processing_time_ms": elapsed_ms,
+        **result,
+    }
 
 
-@app.post("/submit")
-async def submit_attendance(
-    session_id: str,
-    confirmed_present: list[str] = [],
-    dismissed_intruders: list[str] = [],
-):
-    """
-    Submit faculty-confirmed attendance to Contineo ERP.
-    Class photos are deleted after successful submission (DPDP compliance).
-    """
-    # TODO: Implement Contineo attendance POST
-    # 1. Validate session exists
-    # 2. POST attendance to Contineo API
-    # 3. Handle retry on failure (exponential backoff)
-    # 4. Write audit log entry
-    # 5. Delete class photos
-    return {"status": "not_implemented_yet"}
+@app.delete("/students/{student_id}")
+async def erase_student_biometrics(student_id: str):
+    """DPDP Act Right-to-Erase: delete student face vector."""
+    deleted = ml_state["matcher"].delete_student(student_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Student {student_id} not found.")
+    return {"status": "erased", "student_id": student_id}

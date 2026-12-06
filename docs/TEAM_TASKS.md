@@ -97,11 +97,11 @@ git push -u origin feature/<your-branch-name>
 ### 🧠 ML / Computer Vision Engineer — YOU (WP3 Recognition Engine)
 - [x] **ML-01:** Set up `config/engine_config.yaml`, `Dockerfile`, and FastAPI skeleton (`recognition-engine/api/main.py`).
 - [x] **ML-02:** Document Cross-Section Fraud Detection (`D11`), Original Pixel Clarity (`D12`), & Academic Hierarchy (`D13`).
-- [ ] **ML-03:** Download & verify open-weight models (`YuNet` + `SFace` ONNX) and update `docs/MODEL_LICENCE_REGISTER.md`.
-- [ ] **ML-04:** Implement `recognition-engine/preprocessing/` (EXIF auto-rotate, CLAHE, selfie quality check).
-- [ ] **ML-05:** Implement `recognition-engine/core/detector.py` (YuNet full-frame + 2×2 overlapping tiles + NMS).
-- [ ] **ML-06:** Implement `recognition-engine/core/recognizer.py` (SFace 128-d embedding + `INTER_LANCZOS4` crop upscaling).
-- [ ] **ML-07:** Implement `recognition-engine/core/matcher.py` (FAISS `IndexFlatIP`, Tier-1 roster + Tier-2 global intruder detection + combined-class merge + multi-photo merge).
+- [x] **ML-03:** Download & verify open-weight models (`YuNet` + `SFace` ONNX) and update `docs/MODEL_LICENCE_REGISTER.md`.
+- [x] **ML-04:** Implement `recognition-engine/preprocessing/` (EXIF auto-rotate, CLAHE, selfie quality check).
+- [x] **ML-05:** Implement `recognition-engine/core/detector.py` (YuNet full-frame + 2×2 overlapping tiles + NMS).
+- [x] **ML-06:** Implement `recognition-engine/core/recognizer.py` (SFace 128-d embedding + `INTER_LANCZOS4` crop upscaling).
+- [x] **ML-07:** Implement `recognition-engine/core/matcher.py` (FAISS `IndexFlatIP`, Tier-1 roster + Tier-2 global intruder detection + combined-class merge + multi-photo merge).
 - [ ] **ML-08:** Benchmark accuracy on teammate selfies & sample classroom photos (15–90 students).
 
 ### 🔌 Backend & Integration Developer (WP4 Contineo Connector & DB)

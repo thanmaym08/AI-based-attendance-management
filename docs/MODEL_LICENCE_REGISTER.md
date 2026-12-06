@@ -12,8 +12,8 @@
 
 | # | Model/Library | Version | Licence | Commercial? | Use in Project | Status |
 |---|--------------|---------|---------|-------------|----------------|--------|
-| 1 | YuNet | v2023 | Apache 2.0 | ✅ Yes | Face detection | 🔬 Evaluating |
-| 2 | SFace | v2023 | Apache 2.0 | ✅ Yes | Face embeddings | 🔬 Evaluating |
+| 1 | YuNet | 2023mar | Apache 2.0 | ✅ Yes | Face detection | ✅ Selected & Downloaded |
+| 2 | SFace | 2021dec | Apache 2.0 | ✅ Yes | Face embeddings | ✅ Selected & Downloaded |
 | 3 | FAISS | latest | MIT | ✅ Yes | Vector matching | ✅ Selected |
 | 4 | OpenCV | 4.x | Apache 2.0 | ✅ Yes | Image processing | ✅ Selected |
 | 5 | FastAPI | 0.100+ | MIT | ✅ Yes | Backend API | ✅ Selected |
